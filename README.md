@@ -1,17 +1,20 @@
 # TaskFlow
 
-TaskFlow is a task-management application currently deployed on Vercel.
+This React task manager shares state between a dashboard, calendar and task lists in `src/main.jsx`. Tasks and theme preferences stay in browser local storage. Clearing site data can erase them. No server, account, environment variables or database are required.
 
-## Development roadmap
+## Run and deploy
 
-1. Preserve the current MVP
-2. Add persistent database storage
-3. Add authentication and user-specific tasks
-4. Add projects and advanced task management
-5. Add calendar and notifications
-6. Add AI-assisted task creation and planning
-7. Add developer-focused integrations
+Use Node 22 or 24. Run `npm install` and `npm run dev`. Run `npm run build` and `npm run preview` to check the bundle. Publish `dist` to a static host.
 
-## Repository status
+## Manual checks
 
-The repository is being established from the currently deployed TaskFlow MVP. The source structure will be documented as it is recovered and migrated.
+1. Complete a daily task due December 31 in Asia/Karachi. Check that January 1 appears on the calendar.
+2. Switch between Upcoming, Overdue and All Tasks without changing search and check that the list refreshes.
+3. Try completing a dependent task before and after completing its prerequisite. Only the second attempt should succeed.
+4. Cancel deletion and refresh the page. The task should remain.
+
+Dates follow the browser's local time. Reload after midnight if the tab has been idle. There is no automated test script yet.
+
+## Roadmap
+
+Add browser tests, export and restore, then optional accounts and database sync. Notifications, AI planning and developer integrations remain future work.
