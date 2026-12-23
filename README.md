@@ -13,7 +13,7 @@ Use Node 22 or 24. Run `npm install` and `npm run dev`. Run `npm run build` and 
 3. Try completing a dependent task before and after completing its prerequisite. Only the second attempt should succeed.
 4. Cancel deletion and refresh the page. The task should remain.
 
-Dates follow the browser's local time. Reload after midnight if the tab has been idle. There is no automated test script yet.
+Dates follow the browser's local time. Monthly recurrence keeps the intended day and uses the last day of shorter months (January 31 → February 28/29 → March 31). Changing the due date or repeat rule starts a new series. Reload after midnight if the tab has been idle. Run `npm test` for recurrence regression tests.
 
 ## Roadmap
 
