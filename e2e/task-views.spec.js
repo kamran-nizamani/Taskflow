@@ -1,0 +1,91 @@
+import { test, expect } from '@playwright/test';
+
+function task(id, title, due, done = false, priority = 'Medium') {
+  return { id, title, due, done, priority, category: 'Study', notes: '',
+    tags: [], subtasks: [], dependsOn: '', recurring: 'None' };
+}
+
+const fixtures = [
+  task(1, 'Far project', '2026-10-20', false, 'High'),
+  task(2, 'Near project', '2026-10-16', false, 'Low'),
+  task(3, 'Today study', '2026-10-15'),
+  task(4, 'Finished project', '2026-10-15', true),
+  task(5, 'Late project', '2026-10-14'),
+  task(6, 'Undated project', ''),
+];
+
+async function openWorkspace(page, tasks = fixtures) {
+  await page.clock.setFixedTime(new Date('2026-10-15T07:00:00Z'));
+  await page.addInitScript(value => {
+    localStorage.setItem('taskflow-tasks', JSON.stringify(value));
+  }, tasks);
+  await page.goto('/');
+}
+
+const nav = (page, name) => page.locator('nav').getByRole('button', { name });
+const filter = (page, name) => page.locator('.filters').getByRole('button', { name, exact: true });
+const search = page => page.getByPlaceholder('Search tasks...');
+const listTitles = page => page.locator('.task-list h3');
+
+test('All Tasks applies status and search together', async ({ page }) => {
+  await openWorkspace(page);
+  await nav(page, 'All Tasks').click();
+  await filter(page, 'Completed').click();
+  await expect(listTitles(page)).toHaveText(['Finished project']);
+  await search(page).fill('near');
+  await expect(listTitles(page)).toHaveCount(0);
+  await filter(page, 'Active').click();
+  await expect(listTitles(page)).toHaveText(['Near project']);
+});
+
+test('dashboard search and due/priority ordering are applied to cards', async ({ page }) => {
+  await openWorkspace(page);
+  const upcoming = page.locator('.dashboard-grid .dash-panel').nth(1).locator('h3');
+  await expect(upcoming).toHaveText(['Near project', 'Far project']);
+  await page.getByRole('button', { name: 'Sort: Due date' }).click();
+  await expect(upcoming).toHaveText(['Far project', 'Near project']);
+  await search(page).fill('  NEAR  ');
+  await expect(page.locator('.dashboard-grid h3')).toHaveText(['Near project']);
+  await expect(page.locator('.completed-list .completed-row')).toHaveCount(0);
+});
+
+test('calendar search and status filter apply to entries and count', async ({ page }) => {
+  await openWorkspace(page);
+  await nav(page, 'Calendar').click();
+  await search(page).fill('Finished');
+  await expect(page.locator('.calendar-task')).toHaveText(['✓Finished project']);
+  await expect(page.locator('.calendar-title span')).toHaveText('1 task this month');
+  await filter(page, 'Active').click();
+  await expect(page.locator('.calendar-task')).toHaveCount(0);
+  await expect(page.locator('.calendar-title span')).toHaveText('0 tasks this month');
+});
+
+test('upcoming and overdue limits remain correct without conflicting status controls', async ({ page }) => {
+  await openWorkspace(page);
+  await nav(page, 'Upcoming').click();
+  await expect(filter(page, 'Completed')).toHaveCount(0);
+  await expect(listTitles(page)).toHaveText(['Today study', 'Near project', 'Far project']);
+  await nav(page, 'Overdue').click();
+  await expect(listTitles(page)).toHaveText(['Late project']);
+  await expect(filter(page, 'Active')).toHaveCount(0);
+  await nav(page, 'All Tasks').click();
+  await expect(filter(page, 'All')).toHaveClass('selected');
+  await expect(listTitles(page)).toHaveText(['Late project', 'Today study', 'Finished project',
+    'Near project', 'Far project', 'Undated project']);
+});
+
+test('monthly task completion and reopening preserve one successor', async ({ page }) => {
+  const monthly = { ...task(1, 'Monthly review', '2026-01-31'), recurring: 'Monthly' };
+  await openWorkspace(page, [monthly]);
+  await nav(page, 'All Tasks').click();
+  const original = page.locator('.task-list article').filter({ hasText: '2026-01-31' });
+  await original.locator('.check').click();
+  await expect(page.locator('.task-list article')).toHaveCount(2);
+  await expect(page.locator('.task-list article').filter({ hasText: '2026-02-28' })).toHaveCount(1);
+  await original.locator('.check').click();
+  await original.locator('.check').click();
+  await expect(page.locator('.task-list article')).toHaveCount(2);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('taskflow-tasks')));
+  expect(saved.filter(t => t.due === '2026-02-28')).toHaveLength(1);
+  expect(saved.find(t => t.due === '2026-01-31').done).toBe(true);
+});

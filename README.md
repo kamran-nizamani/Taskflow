@@ -4,17 +4,17 @@ This React task manager shares state between a dashboard, calendar and task list
 
 ## Run and deploy
 
-Use Node 22 or 24. Run `npm install` and `npm run dev`. Run `npm run build` and `npm run preview` to check the bundle. Publish `dist` to a static host.
+Use Node 22 or 24. Run `npm ci` and `npm run dev`. Run `npm run build` and `npm run preview` to check the bundle. Publish `dist` to a static host.
 
 ## Manual checks
 
 1. Complete a daily task due December 31 in Asia/Karachi. Check that January 1 appears on the calendar.
-2. Switch between Upcoming, Overdue and All Tasks without changing search and check that the list refreshes.
+2. Switch between Upcoming, Overdue and All Tasks without changing search and check that the list refreshes. Search and status filters also apply to dashboard and calendar cards. Upcoming and Overdue already restrict tasks to active items; their status choices are hidden. Undated tasks sort after dated tasks.
 3. Try completing a dependent task before and after completing its prerequisite. Only the second attempt should succeed.
 4. Cancel deletion and refresh the page. The task should remain.
 
-Dates follow the browser's local time. Monthly recurrence keeps the intended day and uses the last day of shorter months (January 31 → February 28/29 → March 31). Changing the due date or repeat rule starts a new series. Reload after midnight if the tab has been idle. Run `npm test` for recurrence regression tests.
+Dates follow the browser's local time. Monthly recurrence keeps the intended day and uses the last day of shorter months (January 31 → February 28/29 → March 31). Changing the due date or repeat rule starts a new series. Reload after midnight if the tab has been idle. Run `npm test` for recurrence and task-view regression tests. For Chromium browser tests, run `npx playwright install chromium`, then `npm run test:e2e` (Linux may additionally need `--with-deps`). The Verify TaskFlow workflow runs both test sets; it does not deploy.
 
 ## Roadmap
 
-Add browser tests, export and restore, then optional accounts and database sync. Notifications, AI planning and developer integrations remain future work.
+Add export and restore, then optional accounts and database sync. Notifications, AI planning and developer integrations remain future work.
