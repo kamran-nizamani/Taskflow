@@ -25,7 +25,7 @@ async function openWorkspace(page, tasks = fixtures) {
 const nav = (page, name) => page.locator('nav').getByRole('button', { name });
 const filter = (page, name) => page.locator('.filters').getByRole('button', { name, exact: true });
 const search = page => page.getByPlaceholder('Search tasks...');
-const listTitles = page => page.locator('.task-list h3');
+const listTitles = page => page.locator('.task-list article h3');
 
 test('All Tasks applies status and search together', async ({ page }) => {
   await openWorkspace(page);
@@ -34,6 +34,7 @@ test('All Tasks applies status and search together', async ({ page }) => {
   await expect(listTitles(page)).toHaveText(['Finished project']);
   await search(page).fill('near');
   await expect(listTitles(page)).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'No tasks found' })).toBeVisible();
   await filter(page, 'Active').click();
   await expect(listTitles(page)).toHaveText(['Near project']);
 });
