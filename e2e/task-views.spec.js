@@ -174,3 +174,88 @@ test('legacy cycles can be repaired but new tasks cannot join them', async ({ pa
     { ...tasks[0], dependsOn: '' }, tasks[1],
   ]);
 });
+
+test('corrupt stored tasks do not crash the workspace or overwrite the saved bytes', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('taskflow-tasks', '{broken'));
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: /Good evening/ })).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('Saved tasks could not be read');
+  await nav(page, 'All Tasks').click();
+  await expect(listTitles(page)).toHaveCount(0);
+  await page.getByRole('button', { name: 'New Task' }).click();
+  await page.getByPlaceholder('What needs to be done?').fill('Cannot overwrite');
+  await expect(page.getByRole('button', { name: 'Create Task' })).toBeDisabled();
+  expect(await page.evaluate(() => localStorage.getItem('taskflow-tasks'))).toBe('{broken');
+});
+
+test('failed storage writes keep the prior tasks and the unsaved form available for retry', async ({ page }) => {
+  await openWorkspace(page, [task(1, 'Existing task', '2026-10-15')]);
+  await nav(page, 'All Tasks').click();
+  await page.evaluate(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(key, value) {
+      if (key === 'taskflow-tasks') throw new DOMException('Quota exceeded', 'QuotaExceededError');
+      return setItem.call(this, key, value);
+    };
+    window.addEventListener('restore-test-storage', () => { Storage.prototype.setItem = setItem; }, { once: true });
+  });
+  await page.getByRole('button', { name: 'New Task' }).click();
+  await page.getByPlaceholder('What needs to be done?').fill('Keep my draft');
+  await page.getByRole('button', { name: 'Create Task' }).click();
+  await expect(page.getByRole('alert')).toContainText('Could not save tasks');
+  await expect(page.getByRole('heading', { name: 'Create new task' })).toBeVisible();
+  await expect(page.getByPlaceholder('What needs to be done?')).toHaveValue('Keep my draft');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('taskflow-tasks')))).toHaveLength(1);
+  await page.evaluate(() => window.dispatchEvent(new Event('restore-test-storage')));
+  await page.getByRole('button', { name: 'Create Task' }).click();
+  await expect(page.locator('.modal')).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(listTitles(page)).toHaveText(['Existing task', 'Keep my draft']);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('taskflow-tasks')).map(task => task.title))).toEqual(['Keep my draft', 'Existing task']);
+});
+
+test('failed completion or deletion never changes the last saved task', async ({ page }) => {
+  const existing = { ...task(1, 'Review', '2026-10-15'), recurring: 'Daily',
+    subtasks: [{ id: 1, title: 'Checklist', done: false }] };
+  await openWorkspace(page, [existing]);
+  await nav(page, 'All Tasks').click();
+  const row = page.locator('.task-list article');
+  await page.evaluate(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(key, value) {
+      if (key === 'taskflow-tasks') throw new DOMException('Quota exceeded', 'QuotaExceededError');
+      return setItem.call(this, key, value);
+    };
+  });
+  await row.locator('.check').click();
+  await expect(page.getByRole('alert')).toContainText('Could not save tasks');
+  await expect(row).not.toHaveClass(/done/);
+  await expect(row).toHaveCount(1);
+  await row.getByTitle('View').click();
+  await page.getByRole('button', { name: /Checklist/ }).click();
+  await expect(page.getByRole('button', { name: /Checklist/ })).toHaveText('○Checklist');
+  await page.getByRole('button', { name: 'Complete Task' }).click();
+  await expect(page.getByText('TASK DETAILS')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await row.getByTitle('Delete').click();
+  await page.getByRole('button', { name: 'Delete Task' }).click();
+  await expect(page.getByRole('heading', { name: 'Delete task?' })).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('Could not save tasks');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('taskflow-tasks')))).toEqual([existing]);
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(row).toHaveCount(1);
+});
+
+test('denied browser storage leaves the UI usable and task writes locked', async ({ page }) => {
+  await page.addInitScript(() => {
+    Storage.prototype.getItem = () => { throw new DOMException('Storage denied', 'SecurityError'); };
+    Storage.prototype.setItem = () => { throw new DOMException('Storage denied', 'SecurityError'); };
+  });
+  await page.goto('/');
+  await expect(page.getByRole('alert')).toContainText('Saved tasks could not be read');
+  await page.getByRole('button', { name: /Dark mode/ }).click();
+  await expect(page.locator('.app')).toHaveClass(/dark/);
+  await page.getByRole('button', { name: 'New Task' }).click();
+  await page.getByPlaceholder('What needs to be done?').fill('Blocked');
+  await expect(page.getByRole('button', { name: 'Create Task' })).toBeDisabled();
+});
