@@ -120,3 +120,57 @@ test('calendar reveals more existing tasks without creating or modifying them', 
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('taskflow-tasks')))).toEqual(crowded);
 });
+
+test('editing a dependency cannot create a cycle and a valid chain still saves', async ({ page }) => {
+  const tasks = [
+    task(1, 'Plan', '2026-10-15'),
+    { ...task(2, 'Draft', '2026-10-16'), dependsOn: '1' },
+    { ...task(3, 'Review', '2026-10-17'), dependsOn: '2' },
+    task(4, 'Publish', '2026-10-18'),
+  ];
+  await openWorkspace(page, tasks);
+  await nav(page, 'All Tasks').click();
+  const row = title => page.locator('.task-list article').filter({ hasText: title });
+  await row('Plan').getByTitle('Edit').click();
+  await page.getByLabel('Depends on').selectOption('3');
+  await expect(page.getByRole('alert')).toHaveText('A task cannot have a circular dependency.');
+  await expect(page.getByRole('button', { name: 'Save Changes' })).toBeDisabled();
+  await expect(page.getByLabel('Depends on')).toHaveAttribute('aria-invalid', 'true');
+  // The submit handler also rejects a submission independent of the button.
+  await page.locator('form.modal').evaluate(form => form.requestSubmit());
+  await expect(page.getByRole('heading', { name: 'Edit task' })).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('taskflow-tasks')))).toEqual(tasks);
+  await page.getByLabel('Depends on').selectOption('4');
+  await page.getByRole('button', { name: 'Save Changes' }).click();
+  await expect(page.locator('.modal')).toHaveCount(0);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('taskflow-tasks')).find(t => t.id === 1).dependsOn)).toBe('4');
+  await row('Plan').locator('.check').click();
+  await expect(page.getByText('Complete the prerequisite first')).toBeVisible();
+  await row('Publish').locator('.check').click();
+  await row('Plan').locator('.check').click();
+  await expect(row('Plan')).toHaveClass(/done/);
+});
+
+test('legacy cycles can be repaired but new tasks cannot join them', async ({ page }) => {
+  const tasks = [
+    { ...task(1, 'Plan', '2026-10-15'), dependsOn: '2' },
+    { ...task(2, 'Draft', '2026-10-16'), dependsOn: '1' },
+  ];
+  await openWorkspace(page, tasks);
+  await nav(page, 'All Tasks').click();
+  await page.getByRole('button', { name: 'New Task' }).click();
+  await page.getByPlaceholder('What needs to be done?').fill('New review');
+  await page.getByLabel('Depends on').selectOption('1');
+  await expect(page.getByRole('button', { name: 'Create Task' })).toBeDisabled();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('taskflow-tasks')))).toEqual(tasks);
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.locator('.task-list article').filter({ hasText: 'Plan' }).getByTitle('Edit').click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await page.getByLabel('Depends on').selectOption('');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Save Changes' }).click();
+  await expect(page.locator('.modal')).toHaveCount(0);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('taskflow-tasks')))).toEqual([
+    { ...tasks[0], dependsOn: '' }, tasks[1],
+  ]);
+});
