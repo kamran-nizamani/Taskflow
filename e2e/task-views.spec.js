@@ -90,3 +90,33 @@ test('monthly task completion and reopening preserve one successor', async ({ pa
   expect(saved.filter(t => t.due === '2026-02-28')).toHaveLength(1);
   expect(saved.find(t => t.due === '2026-01-31').done).toBe(true);
 });
+
+test('calendar reveals more existing tasks without creating or modifying them', async ({ page }) => {
+  const crowded = Array.from({ length: 5 }, (_, i) =>
+    task(i + 1, 'Review ' + (i + 1), '2026-10-15', i === 4));
+  await openWorkspace(page, crowded);
+  await nav(page, 'Calendar').click();
+  const day = page.locator('.today-cell');
+  const more = day.getByRole('button', { name: 'Show 2 more tasks for 2026-10-15' });
+  await expect(day.locator('.calendar-task')).toHaveCount(3);
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
+  await more.click();
+  await expect(day.locator('.calendar-task')).toHaveCount(5);
+  await expect(page.locator('.modal')).toHaveCount(0);
+  const fewer = day.getByRole('button', { name: 'Show fewer tasks for 2026-10-15' });
+  await expect(fewer).toHaveAttribute('aria-expanded', 'true');
+  await day.getByRole('button', { name: /Review 5/ }).click();
+  await expect(page.getByPlaceholder('What needs to be done?')).toHaveValue('Review 5');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await filter(page, 'Active').click();
+  await expect(day.locator('.calendar-task')).toHaveCount(4);
+  await fewer.click();
+  await expect(day.locator('.calendar-task')).toHaveCount(3);
+  await expect(day.getByRole('button', { name: 'Show 1 more task for 2026-10-15' })).toBeVisible();
+  // A real date-cell double-click still creates a task for that date.
+  await day.locator('.day-number').dblclick();
+  await expect(page.getByText('Create new task')).toBeVisible();
+  await expect(page.getByLabel('Due date')).toHaveValue('2026-10-15');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('taskflow-tasks')))).toEqual(crowded);
+});
