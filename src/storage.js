@@ -1,4 +1,5 @@
 const READ_ERROR = 'Saved tasks could not be read. Existing browser data was left untouched. Reload after restoring access.';
+const CONFLICT_ERROR = 'Saved tasks changed in another tab or window. No changes were written. Copy any unsaved edits, then reload to see the latest tasks.';
 const WRITE_ERROR = 'Could not save tasks. Previous saved tasks are unchanged; free browser storage or restore access and retry.';
 
 function validTask(task) {
@@ -20,22 +21,26 @@ function validTask(task) {
 export function loadTasks(read, seed) {
   try {
     const raw = read();
-    if (raw === null) return { tasks: seed, locked: false, error: '' };
+    if (raw === null) return { tasks: seed, raw, locked: false, error: '' };
     const tasks = JSON.parse(raw);
     if (!Array.isArray(tasks) || !tasks.every(validTask) ||
       new Set(tasks.map(task => String(task.id))).size !== tasks.length) throw new Error('Invalid tasks');
-    return { tasks, locked: false, error: '' };
+    return { tasks, raw, locked: false, error: '' };
   } catch {
     return { tasks: [], locked: true, error: READ_ERROR };
   }
 }
 
 // Return new state only after the browser confirms the write.
-export function storeTasks(current, tasks, write) {
+export function storeTasks(current, tasks, read, write) {
   if (current.locked) return current;
   try {
-    write(JSON.stringify(tasks));
-    return { tasks, locked: false, error: '' };
+    // Detect a newer saved snapshot before changing it. This is a stale-tab
+    // check, not a cross-tab atomic transaction or automatic merge.
+    if (read() !== current.raw) return { ...current, locked: true, error: CONFLICT_ERROR };
+    const raw = JSON.stringify(tasks);
+    write(raw);
+    return { tasks, raw, locked: false, error: '' };
   } catch {
     return { ...current, error: WRITE_ERROR };
   }

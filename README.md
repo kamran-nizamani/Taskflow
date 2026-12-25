@@ -1,6 +1,6 @@
 # TaskFlow
 
-This React task manager shares state between a dashboard, calendar and task lists in `src/main.jsx`. Tasks and theme preferences stay in browser local storage. Clearing site data can erase them. If saved tasks cannot be read, TaskFlow leaves the original storage untouched and disables task writes. If a write fails, it keeps the last saved tasks and any open edit form so you can retry without a false success. No server, account, environment variables or database are required.
+This React task manager shares state between a dashboard, calendar and task lists in `src/main.jsx`. Tasks and theme preferences stay in browser local storage. Clearing site data can erase them. If saved tasks cannot be read, TaskFlow leaves the original storage untouched and disables task writes. If a write fails, it keeps the last saved tasks and any open edit form so you can retry without a false success. If a tab tries to save after another tab changed or removed the stored snapshot, TaskFlow blocks that write and asks you to copy any unsaved edits and reload. Use one editing tab at a time: the pre-write check does not merge changes or guarantee atomic simultaneous writes. No server, account, environment variables or database are required.
 
 ## Run and deploy
 

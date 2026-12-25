@@ -259,3 +259,61 @@ test('denied browser storage leaves the UI usable and task writes locked', async
   await page.getByPlaceholder('What needs to be done?').fill('Blocked');
   await expect(page.getByRole('button', { name: 'Create Task' })).toBeDisabled();
 });
+
+test('stale edit in another tab cannot erase newer tasks', async ({ page, context }) => {
+  await page.goto('/');
+  await page.evaluate(value => localStorage.setItem('taskflow-tasks', JSON.stringify(value)),
+    [task(1, 'Existing task', '2026-10-15')]);
+  await page.reload();
+  await nav(page, 'All Tasks').click();
+  const other = await context.newPage();
+  await other.goto('/');
+  await nav(other, 'All Tasks').click();
+  await page.bringToFront();
+  await page.locator('.task-list article').getByTitle('Edit').click();
+  await page.getByPlaceholder('What needs to be done?').fill('Unsaved edit');
+  await other.bringToFront();
+  await other.getByRole('button', { name: 'New Task' }).click();
+  await other.getByPlaceholder('What needs to be done?').fill('Saved in other tab');
+  await other.getByRole('button', { name: 'Create Task' }).click();
+  await expect(other.locator('.modal')).toHaveCount(0);
+  const saved = await other.evaluate(() => localStorage.getItem('taskflow-tasks'));
+  await page.bringToFront();
+  await page.getByRole('button', { name: 'Save Changes' }).click();
+  expect(await page.evaluate(() => localStorage.getItem('taskflow-tasks'))).toBe(saved);
+  await expect(page.getByRole('alert')).toContainText('Saved tasks changed');
+  await expect(page.getByPlaceholder('What needs to be done?')).toHaveValue('Unsaved edit');
+  await expect(page.getByRole('button', { name: 'Save Changes' })).toBeDisabled();
+  expect(await page.evaluate(() => localStorage.getItem('taskflow-tasks'))).toBe(saved);
+  await page.reload();
+  await nav(page, 'All Tasks').click();
+  await expect(listTitles(page)).toContainText(['Existing task', 'Saved in other tab']);
+  await page.locator('.task-list article').filter({ hasText: 'Existing task' }).getByTitle('Edit').click();
+  await page.getByPlaceholder('What needs to be done?').fill('Reviewed edit');
+  await page.getByRole('button', { name: 'Save Changes' }).click();
+  await expect(page.locator('.modal')).toHaveCount(0);
+  await expect(listTitles(page)).toContainText(['Reviewed edit', 'Saved in other tab']);
+});
+
+test('stale deletion cannot remove newer changes in another tab', async ({ page, context }) => {
+  await page.goto('/');
+  await page.evaluate(value => localStorage.setItem('taskflow-tasks', JSON.stringify(value)),
+    [task(1, 'Existing task', '2026-10-15')]);
+  await page.reload();
+  await nav(page, 'All Tasks').click();
+  const other = await context.newPage();
+  await other.goto('/');
+  await nav(other, 'All Tasks').click();
+  await page.bringToFront();
+  await page.locator('.task-list article').getByTitle('Delete').click();
+  await other.bringToFront();
+  await other.locator('.task-list article').locator('.check').click();
+  await expect(other.locator('.task-list article')).toHaveClass(/done/);
+  const saved = await other.evaluate(() => localStorage.getItem('taskflow-tasks'));
+  await page.bringToFront();
+  await page.getByRole('button', { name: 'Delete Task' }).click();
+  expect(await page.evaluate(() => localStorage.getItem('taskflow-tasks'))).toBe(saved);
+  await expect(page.getByRole('alert')).toContainText('Saved tasks changed');
+  await expect(page.getByRole('heading', { name: 'Delete task?' })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('taskflow-tasks'))).toBe(saved);
+});

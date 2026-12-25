@@ -5,9 +5,9 @@ import { loadTasks, storeTasks } from '../src/storage.js';
 const task = { id: 1, title: 'Review', priority: 'Medium', category: 'Study', done: false };
 
 test('only a missing storage key loads examples; an empty saved list stays empty', () => {
-  assert.deepEqual(loadTasks(() => null, [task]), { tasks: [task], locked: false, error: '' });
-  assert.deepEqual(loadTasks(() => '[]', [task]), { tasks: [], locked: false, error: '' });
-  assert.deepEqual(loadTasks(() => JSON.stringify([task]), []), { tasks: [task], locked: false, error: '' });
+  assert.deepEqual(loadTasks(() => null, [task]), { tasks: [task], raw: null, locked: false, error: '' });
+  assert.deepEqual(loadTasks(() => '[]', [task]), { tasks: [], raw: '[]', locked: false, error: '' });
+  assert.deepEqual(loadTasks(() => JSON.stringify([task]), []), { tasks: [task], raw: JSON.stringify([task]), locked: false, error: '' });
 });
 
 test('invalid or inaccessible storage is locked and never overwritten', () => {
@@ -16,7 +16,7 @@ test('invalid or inaccessible storage is locked and never overwritten', () => {
     assert.equal(loaded.locked, true);
     assert.deepEqual(loaded.tasks, []);
     assert.match(loaded.error, /left untouched/);
-    assert.equal(storeTasks(loaded, [task], () => assert.fail('must not write')), loaded);
+    assert.equal(storeTasks(loaded, [task], () => assert.fail('must not read'), () => assert.fail('must not write')), loaded);
   }
   assert.equal(loadTasks(() => { throw new Error('denied'); }, [task]).locked, true);
 });
@@ -24,13 +24,44 @@ test('invalid or inaccessible storage is locked and never overwritten', () => {
 test('failed writes preserve last confirmed tasks; a later successful write clears the error', () => {
   const current = loadTasks(() => JSON.stringify([task]), []);
   const candidate = [{ ...task, done: true }];
-  const failed = storeTasks(current, candidate, () => { throw new Error('quota'); });
+  const failed = storeTasks(current, candidate, () => current.raw, () => { throw new Error('quota'); });
   assert.deepEqual(failed.tasks, [task]);
   assert.match(failed.error, /Could not save tasks/);
   assert.equal(current.error, '');
   let persisted;
-  const saved = storeTasks(failed, candidate, raw => { persisted = raw; });
+  const saved = storeTasks(failed, candidate, () => current.raw, raw => { persisted = raw; });
   assert.equal(saved.error, '');
   assert.deepEqual(saved.tasks, candidate);
   assert.deepEqual(JSON.parse(persisted), candidate);
+});
+
+test('stale snapshots, removal and first writes from separate tabs never overwrite newer bytes', () => {
+  const original = JSON.stringify([task]);
+  const changed = JSON.stringify([{ ...task, done: true }]);
+  for (const [initial, latest] of [[original, changed], [original, null], [null, changed], ['[]', original]]) {
+    const current = loadTasks(() => initial, [task]);
+    const blocked = storeTasks(current, [task], () => latest, () => assert.fail('must not overwrite'));
+    assert.equal(blocked.locked, true);
+    assert.match(blocked.error, /Saved tasks changed/);
+    assert.equal(blocked.tasks, current.tasks);
+    assert.equal(blocked.raw, initial);
+    assert.equal(storeTasks(blocked, [], () => initial, () => assert.fail('must remain locked')), blocked);
+  }
+});
+
+test('successful same-tab writes advance the snapshot and read failures never write', () => {
+  let raw = '[]';
+  const read = () => raw;
+  const write = value => { raw = value; };
+  const current = loadTasks(read, []);
+  const first = storeTasks(current, [task], read, write);
+  assert.equal(first.raw, raw);
+  const denied = storeTasks(first, [], () => { throw new Error('denied'); }, () => assert.fail('must not write'));
+  assert.equal(denied.tasks, first.tasks);
+  assert.equal(raw, first.raw);
+  assert.match(denied.error, /Could not save tasks/);
+  const second = storeTasks(denied, [], read, write);
+  assert.equal(second.raw, '[]');
+  assert.deepEqual(second.tasks, []);
+  assert.equal(second.error, '');
 });
