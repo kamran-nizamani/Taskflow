@@ -1,17 +1,21 @@
 # TaskFlow
 
-TaskFlow is a task-management application currently deployed on Vercel.
+This React task manager shares state between a dashboard, calendar and task lists in `src/main.jsx`. Tasks and theme preferences stay in browser local storage. Clearing site data can erase them. If saved tasks cannot be read, TaskFlow leaves the original storage untouched and disables task writes. If a write fails, it keeps the last saved tasks and any open edit form so you can retry without a false success. If a tab tries to save after another tab changed or removed the stored snapshot, TaskFlow blocks that write and asks you to copy any unsaved edits and reload. Use one editing tab at a time: the pre-write check does not merge changes or guarantee atomic simultaneous writes. No server, account, environment variables or database are required.
 
-## Development roadmap
+## Run and deploy
 
-1. Preserve the current MVP
-2. Add persistent database storage
-3. Add authentication and user-specific tasks
-4. Add projects and advanced task management
-5. Add calendar and notifications
-6. Add AI-assisted task creation and planning
-7. Add developer-focused integrations
+Use Node 22 or 24. Run `npm ci` and `npm run dev`. Run `npm run build` and `npm run preview` to check the bundle. Publish `dist` to a static host.
 
-## Repository status
+## Manual checks
 
-The repository is being established from the currently deployed TaskFlow MVP. The source structure will be documented as it is recovered and migrated.
+1. Complete a daily task due December 31 in Asia/Karachi. Check that January 1 appears on the calendar.
+2. Switch between Upcoming, Overdue and All Tasks without changing search and check that the list refreshes. Search and status filters also apply to dashboard and calendar cards. Upcoming and Overdue already restrict tasks to active items; their status choices are hidden. Undated tasks sort after dated tasks.
+3. Try completing a dependent task before and after completing its prerequisite. Only the second attempt should succeed. Editing a prerequisite cannot create or join a circular dependency; remove a dependency to repair an older cycle.
+4. Cancel deletion and refresh the page. The task should remain.
+5. Type comma-separated tags and checklist items, including spaces. Reorder or remove items: unchanged titles keep their status and ID; new or renamed items start unchecked (duplicate titles match in their original order).
+
+Dates follow the browser's local time. Monthly recurrence keeps the intended day and uses the last day of shorter months (January 31 → February 28/29 → March 31). Changing the due date or repeat rule starts a new series. Reload after midnight if the tab has been idle. Run `npm test` for recurrence and task-view regression tests. For Chromium browser tests, run `npx playwright install chromium`, then `npm run test:e2e` (Linux may additionally need `--with-deps`). The Verify TaskFlow workflow runs both test sets; it does not deploy.
+
+## Roadmap
+
+Add export and restore, then optional accounts and database sync. Notifications, AI planning and developer integrations remain future work.

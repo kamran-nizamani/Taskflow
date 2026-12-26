@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { statusFilters, visibleTasks } from '../src/views.js';
+
+const task = (id, due, done = false, priority = 'Medium') =>
+  ({ id, due, done, priority, title: 'Task ' + id, category: 'Study' });
+const tasks = [task(1, '2026-10-20', false, 'High'), task(2, '2026-10-16'),
+  task(3, '2026-10-15'), task(4, '2026-10-15', true), task(5, '2026-10-14'), task(6, '')];
+const select = (options = {}) => visibleTasks(tasks, {
+  today: '2026-10-15', page: 'all', filter: 'All', query: '', sort: 'due', ...options,
+}).map(t => t.id);
+
+test('all and calendar views combine status and case-insensitive trimmed search', () => {
+  assert.deepEqual(select({ filter: 'Completed' }), [4]);
+  assert.deepEqual(select({ filter: 'Overdue', page: 'calendar' }), [5]);
+  assert.deepEqual(select({ query: '  TASK 4 ', filter: 'Active' }), []);
+  assert.deepEqual(select({ query: '  TASK 4 ', filter: 'Completed' }), [4]);
+});
+
+test('special date views include only active dated tasks, regardless of stale status filter', () => {
+  assert.deepEqual(select({ page: 'upcoming', filter: 'Completed' }), [3, 2, 1]);
+  assert.deepEqual(select({ page: 'overdue', filter: 'Active' }), [5]);
+  assert.deepEqual(statusFilters('upcoming'), []);
+  assert.deepEqual(statusFilters('overdue'), []);
+  assert.ok(!statusFilters('dashboard').includes('Overdue'));
+});
+
+test('date sort places undated tasks last; priority ties use due date; input is untouched', () => {
+  assert.deepEqual(select(), [5, 3, 4, 2, 1, 6]);
+  assert.deepEqual(select({ sort: 'priority' }), [1, 5, 3, 4, 2, 6]);
+  assert.deepEqual(tasks.map(t => t.id), [1, 2, 3, 4, 5, 6]);
+});
