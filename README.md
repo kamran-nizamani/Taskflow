@@ -12,6 +12,7 @@ Use Node 22 or 24. Run `npm ci` and `npm run dev`. Run `npm run build` and `npm 
 2. Switch between Upcoming, Overdue and All Tasks without changing search and check that the list refreshes. Search and status filters also apply to dashboard and calendar cards. Upcoming and Overdue already restrict tasks to active items; their status choices are hidden. Undated tasks sort after dated tasks.
 3. Try completing a dependent task before and after completing its prerequisite. Only the second attempt should succeed. Editing a prerequisite cannot create or join a circular dependency; remove a dependency to repair an older cycle.
 4. Cancel deletion and refresh the page. The task should remain.
+5. Type comma-separated tags and checklist items, including spaces. Reorder or remove items: unchanged titles keep their status and ID; new or renamed items start unchecked (duplicate titles match in their original order).
 
 Dates follow the browser's local time. Monthly recurrence keeps the intended day and uses the last day of shorter months (January 31 → February 28/29 → March 31). Changing the due date or repeat rule starts a new series. Reload after midnight if the tab has been idle. Run `npm test` for recurrence and task-view regression tests. For Chromium browser tests, run `npx playwright install chromium`, then `npm run test:e2e` (Linux may additionally need `--with-deps`). The Verify TaskFlow workflow runs both test sets; it does not deploy.
 

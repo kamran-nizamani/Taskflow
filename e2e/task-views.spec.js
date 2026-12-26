@@ -317,3 +317,48 @@ test('stale deletion cannot remove newer changes in another tab', async ({ page,
   await expect(page.getByRole('heading', { name: 'Delete task?' })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('taskflow-tasks'))).toBe(saved);
 });
+
+test('typing comma-separated tags and subtasks preserves spaces and separators', async ({ page }) => {
+  await openWorkspace(page, []);
+  await nav(page, 'All Tasks').click();
+  await page.getByRole('button', { name: 'New Task' }).click();
+  await page.getByPlaceholder('What needs to be done?').fill('Prepare release');
+  const tags = page.getByLabel('Tags');
+  const subtasks = page.getByLabel('Subtasks');
+  await tags.pressSequentially('urgent, code review');
+  await subtasks.pressSequentially('Research, Draft notes');
+  await expect(tags).toHaveValue('urgent, code review');
+  await expect(subtasks).toHaveValue('Research, Draft notes');
+  await page.getByRole('button', { name: 'Create Task' }).click();
+  await expect(page.locator('.modal')).toHaveCount(0);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('taskflow-tasks'))[0]);
+  expect(saved.tags).toEqual(['urgent', 'code review']);
+  expect(saved.subtasks).toEqual([{ id: 1, title: 'Research', done: false }, { id: 2, title: 'Draft notes', done: false }]);
+  expect(saved).not.toHaveProperty('tagsText');
+  expect(saved).not.toHaveProperty('subtasksText');
+});
+
+test('reordering and removing subtasks does not transfer completion to another item', async ({ page }) => {
+  const prior = {...task(1, 'Prepare release', '2026-10-15'), subtasks: [
+    { id: 11, title: 'Research', done: true },
+    { id: 12, title: 'Draft', done: false },
+    { id: 13, title: 'Review', done: true },
+  ]};
+  await openWorkspace(page, [prior]);
+  await nav(page, 'All Tasks').click();
+  const row = page.locator('.task-list article');
+  await row.getByTitle('Edit').click();
+  await page.getByLabel('Subtasks').fill('Review, Draft, New step');
+  await page.getByRole('button', { name: 'Save Changes' }).click();
+  await expect(page.locator('.modal')).toHaveCount(0);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('taskflow-tasks'))[0]);
+  expect(saved.subtasks).toEqual([
+    { id: 13, title: 'Review', done: true },
+    { id: 12, title: 'Draft', done: false },
+    { id: 1, title: 'New step', done: false },
+  ]);
+  await row.getByTitle('View').click();
+  await expect(page.getByRole('button', { name: /Review/ })).toHaveText('✓Review');
+  await expect(page.getByRole('button', { name: /Draft/ })).toHaveText('○Draft');
+  await expect(page.getByRole('button', { name: /New step/ })).toHaveText('○New step');
+});
