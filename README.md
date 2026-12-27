@@ -18,4 +18,9 @@ Dates follow the browser's local time. Monthly recurrence keeps the intended day
 
 ## Roadmap
 
-Add export and restore, then optional accounts and database sync. Notifications, AI planning and developer integrations remain future work.
+Add optional accounts and database sync. Notifications, AI planning and developer integrations remain future work.
+
+
+## Local backups
+
+Open **Backup & restore** to download a versioned JSON file of the entire current task workspace (including notes, completed tasks, recurrence references, and checklists). Filters do not affect the backup. The file is private data, not encrypted; keep it somewhere safe. No upload or account is required. Select a valid TaskFlow v1 JSON backup, preview the task counts, then explicitly choose **Replace tasks** to replace the full list. Download your current workspace first. Cancel or invalid/oversized input (4 MiB max) leaves tasks untouched. A failed write or stale-tab conflict leaves saved data unchanged; an unreadable or locked workspace cannot be restored through this flow. Reload after fixing storage access, and do not treat the stale-tab check as an atomic cross-tab transaction. Theme preferences are not included.
