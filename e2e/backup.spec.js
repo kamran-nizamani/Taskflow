@@ -1,0 +1,95 @@
+import { test, expect } from '@playwright/test';
+
+const key = 'taskflow-tasks';
+const original = [{ id: 1, title: 'Original task', notes: 'Local note', priority: 'Medium',
+  category: 'Study', done: false, tags: [], subtasks: [] }];
+const replacement = [{ ...original[0], id: 2, title: 'Restored task', notes: 'نئون ڪم',
+  due: '2026-12-31', recurring: 'Monthly', monthlyAnchorDay: 31,
+  subtasks: [{ id: 7, title: 'Read', done: true }] }];
+const file = tasks => ({ name: 'taskflow.json', mimeType: 'application/json',
+  buffer: Buffer.from(JSON.stringify({ format: 'taskflow', version: 1, tasks })) });
+async function open(page) {
+  await page.goto('/');
+  await page.evaluate(({ key, original }) => localStorage.setItem(key, JSON.stringify(original)), { key, original });
+  await page.reload();
+  await page.locator('nav').getByRole('button', { name: 'All Tasks' }).click();
+  await page.getByPlaceholder('Search tasks...').fill('no matching task');
+  await expect(page.locator('.task-list h3')).toHaveText(['No tasks found']);
+  await page.getByRole('button', { name: 'Backup & restore' }).click();
+  return page.getByRole('dialog', { name: 'Backup & restore' });
+}
+const stored = page => page.evaluate(key => JSON.parse(localStorage.getItem(key)), key);
+
+test('exports the unfiltered workspace and restores only after explicit confirmation', async ({ page }) => {
+  const dialog = await open(page);
+  const download = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Download backup' }).click();
+  const path = await (await download).path();
+  const { readFile } = await import('node:fs/promises');
+  expect(JSON.parse(await readFile(path, 'utf8'))).toEqual({ format: 'taskflow', version: 1, tasks: original });
+  await dialog.getByLabel('Choose backup file').setInputFiles(file(replacement));
+  await expect(dialog.getByText('Replace 1 current task(s) with 1 backup task(s).')).toBeVisible();
+  expect(await stored(page)).toEqual(original);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  expect(await stored(page)).toEqual(original);
+  await page.getByRole('button', { name: 'Backup & restore' }).click();
+  await dialog.getByLabel('Choose backup file').setInputFiles(file(replacement));
+  await dialog.getByRole('button', { name: 'Replace tasks' }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.reload();
+  await page.locator('nav').getByRole('button', { name: 'All Tasks' }).click();
+  await expect(page.locator('.task-list h3')).toHaveText(['Restored task']);
+  expect(await stored(page)).toEqual(replacement);
+});
+test('rejects invalid data and blocks restore after another tab changes storage', async ({ page }) => {
+  const dialog = await open(page);
+  await dialog.getByLabel('Choose backup file').setInputFiles(file([{ ...original[0], title: 123 }]));
+  await expect(dialog.getByRole('alert')).toContainText('Invalid task data');
+  await expect(dialog.getByRole('button', { name: 'Replace tasks' })).toBeDisabled();
+  expect(await stored(page)).toEqual(original);
+  await dialog.getByLabel('Choose backup file').setInputFiles(file(replacement));
+  await expect(dialog.getByRole('button', { name: 'Replace tasks' })).toBeEnabled();
+  const newer = [{ ...original[0], title: 'Newer changes' }];
+  await page.evaluate(({ key, newer }) => localStorage.setItem(key, JSON.stringify(newer)), { key, newer });
+  await dialog.getByRole('button', { name: 'Replace tasks' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Saved tasks changed');
+  expect(await stored(page)).toEqual(newer);
+  await expect(dialog.getByRole('button', { name: 'Replace tasks' })).toBeDisabled();
+});
+
+test('empty backup requires confirmation and a failed restore can be retried without losing tasks', async ({ page }) => {
+  const dialog = await open(page);
+  await dialog.getByLabel('Choose backup file').setInputFiles(file([]));
+  await expect(dialog.getByText('Replace 1 current task(s) with 0 backup task(s).')).toBeVisible();
+  expect(await stored(page)).toEqual(original);
+  await page.evaluate(key => {
+    const originalSet = Storage.prototype.setItem;
+    window.restoreStorageWrites = () => { Storage.prototype.setItem = originalSet; };
+    Storage.prototype.setItem = function (name, value) {
+      if (name === key) throw new DOMException('Quota exceeded', 'QuotaExceededError');
+      return originalSet.call(this, name, value);
+    };
+  }, key);
+  await dialog.getByRole('button', { name: 'Replace tasks' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Could not save tasks');
+  expect(await stored(page)).toEqual(original);
+  await page.evaluate(() => window.restoreStorageWrites());
+  await dialog.getByRole('button', { name: 'Replace tasks' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(await stored(page)).toEqual([]);
+  await page.reload();
+  await expect(page.locator('.stats strong').first()).toHaveText('0');
+});
+
+test('unreadable storage stays locked and backup controls cannot overwrite it', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(key => localStorage.setItem(key, '{broken'), key);
+  await page.reload();
+  await page.getByRole('button', { name: 'Backup & restore' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Backup & restore' });
+  await expect(dialog.getByRole('alert')).toContainText('left untouched');
+  await expect(dialog.getByRole('button', { name: 'Download backup' })).toBeDisabled();
+  await expect(dialog.getByLabel('Choose backup file')).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: 'Replace tasks' })).toBeDisabled();
+  expect(await page.evaluate(key => localStorage.getItem(key), key)).toBe('{broken');
+});
