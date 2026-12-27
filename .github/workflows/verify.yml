@@ -1,7 +1,7 @@
 name: Verify TaskFlow
 on:
   pull_request:
-    branches: [main]
+    branches: [main, fix/local-calendar-and-views]
   push:
     branches: [main]
   workflow_dispatch:
