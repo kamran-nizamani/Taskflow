@@ -14,6 +14,8 @@ Use Node 22 or 24. Run `npm ci` and `npm run dev`. Run `npm run build` and `npm 
 4. Cancel deletion and refresh the page. The task should remain.
 5. Type comma-separated tags and checklist items, including spaces. Reorder or remove items: unchanged titles keep their status and ID; new or renamed items start unchecked (duplicate titles match in their original order).
 
+**Ready Tasks** shows active tasks whose existing direct prerequisite is completed or absent, including overdue, future and undated tasks. The sidebar count is workspace-wide; search and the existing due-date/priority sort apply to the list. Completing a prerequisite reveals its dependents, and reopening it hides them again. Missing (removed) prerequisites follow the existing completion rule and do not block tasks. This is a read-only view until you choose an existing task action; it does not reschedule tasks or calculate a full project plan.
+
 Dates follow the browser's local time. Monthly recurrence keeps the intended day and uses the last day of shorter months (January 31 → February 28/29 → March 31). Changing the due date or repeat rule starts a new series. Reload after midnight if the tab has been idle. Run `npm test` for recurrence and task-view regression tests. For Chromium browser tests, run `npx playwright install chromium`, then `npm run test:e2e` (Linux may additionally need `--with-deps`). The Verify TaskFlow workflow runs both test sets; it does not deploy.
 
 ## Roadmap
