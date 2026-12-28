@@ -1,10 +1,33 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { serializeBackup, parseBackup, MAX_BACKUP_BYTES } from './backup.js';
 
 export function BackupDialog({ tasks, locked, storageError, onRestore, onClose }) {
   const [candidate, setCandidate] = useState(null);
   const [error, setError] = useState('');
   const [reading, setReading] = useState(false);
+  const dialog = useRef(null);
+  const closeButton = useRef(null);
+
+  // A file read or stale-storage error can disable the focused control.
+  useEffect(() => {
+    if (!dialog.current?.contains(document.activeElement) || document.activeElement?.disabled) {
+      closeButton.current?.focus();
+    }
+  }, [reading, locked, candidate]);
+
+  function keepFocus(event) {
+    if (event.key !== 'Tab') return;
+    const controls = [...event.currentTarget.querySelectorAll('button:not(:disabled), input:not(:disabled)')];
+    const first = controls[0];
+    const last = controls[controls.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last?.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first?.focus();
+    }
+  }
 
   function download() {
     setError('');
@@ -42,10 +65,10 @@ export function BackupDialog({ tasks, locked, storageError, onRestore, onClose }
   }
 
   return <div className="modal-bg" onMouseDown={onClose}>
-    <section role="dialog" aria-modal="true" aria-label="Backup & restore" className="modal backup-dialog" onMouseDown={event => event.stopPropagation()}>
+    <section ref={dialog} role="dialog" aria-modal="true" aria-label="Backup & restore" className="modal backup-dialog" onKeyDown={keepFocus} onMouseDown={event => event.stopPropagation()}>
       <div className="modal-head">
         <div><h2>Backup &amp; restore</h2><p>Keep a local copy of your tasks. No upload or account needed.</p></div>
-        <button type="button" aria-label="Close backup dialog" onClick={onClose}>×</button>
+        <button ref={closeButton} type="button" aria-label="Close backup dialog" onClick={onClose}>×</button>
       </div>
       <p className="backup-note">A backup includes all tasks and private notes, not just the current filter. Store it somewhere safe.</p>
       <button className="add" type="button" disabled={locked} onClick={download}>Download backup</button>
