@@ -1,7 +1,9 @@
+import { readyTasks } from './dependencies.js';
+
 const priorities = ['High', 'Medium', 'Low'];
 
 export function statusFilters(page) {
-  if (page === 'upcoming' || page === 'overdue') return [];
+  if (page === 'upcoming' || page === 'overdue' || page === 'ready') return [];
   if (page === 'dashboard') return ['All', 'Active', 'Completed'];
   return ['All', 'Active', 'Completed', 'Overdue'];
 }
@@ -15,7 +17,8 @@ function dueOrder(a, b) {
 export function visibleTasks(tasks, { page, filter, query, sort, today }) {
   const text = query.trim().toLowerCase();
   const status = statusFilters(page).includes(filter) ? filter : 'All';
-  return tasks.filter(t => {
+  const candidates = page === 'ready' ? readyTasks(tasks) : tasks;
+  return candidates.filter(t => {
     if (page === 'upcoming' && (t.done || !t.due || t.due < today)) return false;
     if (page === 'overdue' && (t.done || !t.due || t.due >= today)) return false;
     if (status === 'Active' && t.done) return false;
