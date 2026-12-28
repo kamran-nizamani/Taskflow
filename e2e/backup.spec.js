@@ -149,3 +149,63 @@ test('restored numeric zero prerequisites block completion and survive editing',
   await dependent.locator('button.check').click();
   expect((await stored(page)).find(t => t.id === 2).done).toBe(true);
 });
+
+test('backup confirmation stays modal for keyboard users and restores trigger focus', async ({ page }) => {
+  const dialog = await open(page);
+  const trigger = page.getByRole('button', { name: 'Backup & restore' });
+  const close = dialog.getByRole('button', { name: 'Close backup dialog' });
+  await expect(close).toBeFocused();
+  await dialog.getByLabel('Choose backup file').setInputFiles(file(replacement));
+  await expect(dialog.getByRole('button', { name: 'Replace tasks' })).toBeEnabled();
+  // Both directions must remain inside the confirmation, including the enabled
+  // replacement button. No background task edit can be opened from the keyboard.
+  for (const keypress of ['Shift+Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Tab']) {
+    await page.keyboard.press(keypress);
+    expect(await dialog.evaluate(node => node.contains(document.activeElement))).toBe(true);
+  }
+  await page.keyboard.press('n');
+  await expect(page.getByRole('heading', { name: 'Create new task' })).toHaveCount(0);
+  expect(await stored(page)).toEqual(original);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(close).toBeFocused();
+  await dialog.getByLabel('Choose backup file').setInputFiles(file(replacement));
+  await dialog.getByRole('button', { name: 'Replace tasks' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  expect(await stored(page)).toEqual(replacement);
+});
+
+test('backup keyboard focus survives disabled controls during a read and storage conflict', async ({ page }) => {
+  const dialog = await open(page);
+  const close = dialog.getByRole('button', { name: 'Close backup dialog' });
+  const choose = dialog.getByLabel('Choose backup file');
+  // Delay only the real local file read so the disabled-input state is observable.
+  await page.evaluate(() => {
+    const read = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = async function () {
+      await new Promise(resolve => { window.finishBackupRead = resolve; });
+      return read.call(this);
+    };
+  });
+  await choose.focus();
+  await choose.setInputFiles(file(replacement));
+  await expect(choose).toBeDisabled();
+  await expect(close).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.evaluate(() => window.finishBackupRead());
+  const replace = dialog.getByRole('button', { name: 'Replace tasks' });
+  await expect(replace).toBeEnabled();
+  const newer = [{ ...original[0], title: 'Other tab changed tasks' }];
+  await page.evaluate(({ key, newer }) => localStorage.setItem(key, JSON.stringify(newer)), { key, newer });
+  await replace.focus();
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('alert')).toContainText('Saved tasks changed');
+  await expect(close).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  expect(await stored(page)).toEqual(newer);
+});
