@@ -93,3 +93,31 @@ test('unreadable storage stays locked and backup controls cannot overwrite it', 
   await expect(dialog.getByRole('button', { name: 'Replace tasks' })).toBeDisabled();
   expect(await page.evaluate(key => localStorage.getItem(key), key)).toBe('{broken');
 });
+
+test('creating and repeating tasks after restore never reuses a string task identity', async ({ page }) => {
+  const tick = 1234567890123;
+  const legacy = [{ ...original[0], id: String(tick), title: 'String identity' },
+    { ...original[0], id: 9, title: 'Daily fixture', due: '2026-12-31', recurring: 'Daily' }];
+  const dialog = await open(page);
+  await dialog.getByLabel('Choose backup file').setInputFiles(file(legacy));
+  await dialog.getByRole('button', { name: 'Replace tasks' }).click();
+  await expect(dialog).toHaveCount(0);
+  // Freeze only the ID source; use the actual task interface and storage.
+  await page.evaluate(tick => { Date.now = () => tick; }, tick);
+  await page.getByRole('button', { name: 'New Task' }).click();
+  await page.getByPlaceholder('What needs to be done?').fill('New fixture');
+  await page.getByRole('button', { name: 'Create Task' }).click();
+  await expect(page.getByRole('heading', { name: 'New fixture' })).toBeVisible();
+  const recurring = page.locator('article.task').filter({ has: page.getByRole('heading', { name: 'Daily fixture' }) });
+  await recurring.locator('button.check').click();
+  const tasks = await stored(page);
+  expect(tasks).toHaveLength(4);
+  expect(new Set(tasks.map(task => String(task.id))).size).toBe(4);
+  expect(tasks.find(task => task.title === 'New fixture').id).toBe(tick + 1);
+  expect(tasks.find(task => task.id === 9).nextOccurrenceId).toBe(tick + 2);
+  await page.reload();
+  await page.locator('nav').getByRole('button', { name: 'All Tasks' }).click();
+  await expect(page.getByRole('heading', { name: 'New fixture' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'String identity' })).toBeVisible();
+  await expect(page.locator('article.task')).toHaveCount(4);
+});
