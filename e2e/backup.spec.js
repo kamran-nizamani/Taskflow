@@ -121,3 +121,31 @@ test('creating and repeating tasks after restore never reuses a string task iden
   await expect(page.getByRole('heading', { name: 'String identity' })).toBeVisible();
   await expect(page.locator('article.task')).toHaveCount(4);
 });
+
+test('restored numeric zero prerequisites block completion and survive editing', async ({ page }) => {
+  const tasks = [{ ...original[0], id: 0, title: 'Zero prerequisite' },
+    { ...original[0], id: 2, title: 'Dependent fixture', dependsOn: 0 }];
+  const dialog = await open(page);
+  await dialog.getByLabel('Choose backup file').setInputFiles(file(tasks));
+  await dialog.getByRole('button', { name: 'Replace tasks' }).click();
+  await expect(dialog).toHaveCount(0);
+  const dependent = page.locator('article.task').filter({ has: page.getByRole('heading', { name: 'Dependent fixture' }) });
+  const prerequisite = page.locator('article.task').filter({ has: page.getByRole('heading', { name: 'Zero prerequisite' }) });
+  await dependent.locator('button.check').click();
+  await expect(page.getByText('Complete the prerequisite first')).toBeVisible();
+  expect((await stored(page)).find(t => t.id === 2).done).toBe(false);
+  await dependent.getByTitle('View').click();
+  await expect(page.locator('.detail-grid')).toContainText('Zero prerequisite');
+  await page.getByRole('button', { name: 'Edit Task' }).click();
+  await expect(page.getByLabel('Depends on')).toHaveValue('0');
+  await page.getByPlaceholder('Add some details...').fill('Edited notes');
+  await page.getByRole('button', { name: 'Save Changes' }).click();
+  expect(String((await stored(page)).find(t => t.id === 2).dependsOn)).toBe('0');
+  await page.reload();
+  await page.locator('nav').getByRole('button', { name: 'All Tasks' }).click();
+  await dependent.locator('button.check').click();
+  await expect(page.getByText('Complete the prerequisite first')).toBeVisible();
+  await prerequisite.locator('button.check').click();
+  await dependent.locator('button.check').click();
+  expect((await stored(page)).find(t => t.id === 2).done).toBe(true);
+});
