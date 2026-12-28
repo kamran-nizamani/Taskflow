@@ -362,3 +362,36 @@ test('reordering and removing subtasks does not transfer completion to another i
   await expect(page.getByRole('button', { name: /Draft/ })).toHaveText('○Draft');
   await expect(page.getByRole('button', { name: /New step/ })).toHaveText('○New step');
 });
+
+test('Ready Tasks filters dependencies across the whole workspace and updates after completion', async ({page}) => {
+  const workspace = [
+    task(0, 'Prepare notes', ''),
+    {...task(1, 'Submit report', '2026-10-14', false, 'High'), dependsOn:'0'},
+    {...task(2, 'Review report', '2026-10-15'), dependsOn:1},
+    task(3, 'Already finished', '2026-10-14', true),
+    {...task(4, 'Independent study', '2026-10-15'), dependsOn:3},
+    {...task(5, 'Removed prerequisite', '2026-10-16', false, 'High'), dependsOn:'removed'},
+  ];
+  await openWorkspace(page, workspace);
+  const before = await page.evaluate(() => localStorage.getItem('taskflow-tasks'));
+  await expect(nav(page, 'Ready Tasks')).toContainText('3', {timeout: 2500});
+  await nav(page, 'Ready Tasks').click();
+  await expect(page.getByRole('heading', {name:'Ready Tasks'})).toBeVisible();
+  await expect(listTitles(page)).toHaveText(['Independent study','Removed prerequisite','Prepare notes']);
+  await expect(filter(page, 'Completed')).toHaveCount(0);
+  await page.getByRole('button', {name:'Sort: Due date'}).click();
+  await expect(listTitles(page)).toHaveText(['Removed prerequisite','Independent study','Prepare notes']);
+  await page.getByRole('button', {name:'Sort: Priority'}).click();
+  await search(page).fill('report');
+  await expect(listTitles(page)).toHaveCount(0);
+  await search(page).clear();
+  expect(await page.evaluate(() => localStorage.getItem('taskflow-tasks'))).toBe(before);
+  await page.locator('.task-list article').filter({hasText:'Prepare notes'}).locator('.check').click();
+  await expect(listTitles(page)).toHaveText(['Submit report','Independent study','Removed prerequisite']);
+  await page.locator('.task-list article').filter({hasText:'Submit report'}).locator('.check').click();
+  await expect(listTitles(page)).toHaveText(['Review report','Independent study','Removed prerequisite']);
+  await nav(page, 'All Tasks').click();
+  await page.locator('.task-list article').filter({hasText:'Submit report'}).locator('.check').click();
+  await nav(page, 'Ready Tasks').click();
+  await expect(listTitles(page)).toHaveText(['Submit report','Independent study','Removed prerequisite']);
+});
