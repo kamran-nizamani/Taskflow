@@ -73,3 +73,15 @@ test('allocation stays within safe integers and skips numeric aliases', () => {
   assert.equal(allocateTaskId([{ id: 1 }], () => NaN), 2);
   assert.equal(allocateTaskId([{ id: 1 }], () => 10), 10);
 });
+
+test('numeric zero and string zero prerequisite IDs both block until complete', () => {
+  for (const [id, reference] of [[0, 0], ['0', 0], [0, '0'], ['0', '0']]) {
+    const tasks = [{ ...first, recurring: 'None', dependsOn: reference }, { id, done: false }];
+    const result = toggleCompletion(tasks, 1);
+    assert.equal(result.status, 'blocked');
+    assert.equal(result.tasks, tasks);
+    const completed = toggleCompletion(toggleCompletion(tasks, id).tasks, 1);
+    assert.equal(completed.status, 'completed');
+    assert.equal(completed.tasks[0].done, true);
+  }
+});
