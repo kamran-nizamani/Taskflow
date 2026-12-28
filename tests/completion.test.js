@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { toggleCompletion } from '../src/completion.js';
+import { allocateTaskId, toggleCompletion } from '../src/completion.js';
 
 const first = {id: 1, title: 'Review', due:'2026-01-31', recurring:'Monthly', done:false,
   subtasks:[{id:1,title:'Check',done:true}], dependsOn:''};
@@ -53,4 +53,23 @@ test('prerequisites and ordinary completion still behave as before', () => {
   assert.equal(complete.status,'completed');
   assert.equal(complete.tasks.length,2);
   assert.equal(complete.tasks[0].done,true);
+});
+
+test('successor allocation respects string identities and dangling links from backups', () => {
+  const current = [
+    first,
+    { id: '2', done: false, dependsOn: '3', nextOccurrenceId: 4 },
+  ];
+  const result = toggleCompletion(current, 1, () => 2);
+  assert.equal(result.status, 'recurring');
+  assert.equal(result.tasks[0].id, 5);
+  assert.equal(result.tasks[1].nextOccurrenceId, 5);
+  assert.equal(new Set(result.tasks.map(t => String(t.id))).size, result.tasks.length);
+});
+
+test('allocation stays within safe integers and skips numeric aliases', () => {
+  const max = Number.MAX_SAFE_INTEGER;
+  assert.equal(allocateTaskId([{ id: String(max) }, { id: 1 }], () => max), 2);
+  assert.equal(allocateTaskId([{ id: 1 }], () => NaN), 2);
+  assert.equal(allocateTaskId([{ id: 1 }], () => 10), 10);
 });
