@@ -395,3 +395,46 @@ test('Ready Tasks filters dependencies across the whole workspace and updates af
   await nav(page, 'Ready Tasks').click();
   await expect(listTitles(page)).toHaveText(['Submit report','Independent study','Removed prerequisite']);
 });
+
+async function openBeforeMidnight(page) {
+  await page.clock.install({ time: new Date('2026-10-15T18:59:50Z') });
+  await page.addInitScript(value => {
+    localStorage.setItem('taskflow-tasks', JSON.stringify(value));
+  }, fixtures);
+  await page.goto('/');
+}
+
+test('idle Upcoming view reclassifies yesterday at local midnight without saving', async ({ page }) => {
+  await openBeforeMidnight(page);
+  await nav(page, 'Upcoming').click();
+  await expect(listTitles(page)).toHaveText(['Today study', 'Near project', 'Far project']);
+  const before = await page.evaluate(() => localStorage.getItem('taskflow-tasks'));
+  await page.clock.fastForward(11000); // October 16, 00:00:01 in Asia/Karachi.
+  await expect(listTitles(page)).toHaveText(['Near project', 'Far project']);
+  await expect(nav(page, 'Overdue')).toContainText('2');
+  expect(await page.evaluate(() => localStorage.getItem('taskflow-tasks'))).toBe(before);
+});
+
+test('idle calendar advances its current-day highlight and retains the selected month', async ({ page }) => {
+  await openBeforeMidnight(page);
+  await nav(page, 'Calendar').click();
+  await expect(page.locator('.today-cell .day-number')).toContainText('15');
+  const month = await page.locator('.calendar-title h2').textContent();
+  const before = await page.evaluate(() => localStorage.getItem('taskflow-tasks'));
+  await page.clock.fastForward(11000);
+  await expect(page.locator('.today-cell .day-number')).toContainText('16');
+  await expect(page.locator('.calendar-title h2')).toHaveText(month);
+  expect(await page.evaluate(() => localStorage.getItem('taskflow-tasks'))).toBe(before);
+});
+
+test('returning focus rechecks the date after a suspended clock jump', async ({ page }) => {
+  await openBeforeMidnight(page);
+  await nav(page, 'Overdue').click();
+  await expect(listTitles(page)).toHaveText(['Late project']);
+  const before = await page.evaluate(() => localStorage.getItem('taskflow-tasks'));
+  // Jump the system clock without advancing scheduled timers.
+  await page.clock.setSystemTime(new Date('2026-10-16T07:00:00Z'));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(listTitles(page)).toHaveText(['Late project', 'Today study']);
+  expect(await page.evaluate(() => localStorage.getItem('taskflow-tasks'))).toBe(before);
+});
