@@ -284,6 +284,7 @@ test('stale edit in another tab cannot erase newer tasks', async ({ page, contex
   await expect(page.getByRole('alert')).toContainText('Saved tasks changed');
   await expect(page.getByPlaceholder('What needs to be done?')).toHaveValue('Unsaved edit');
   await expect(page.getByRole('button', { name: 'Save Changes' })).toBeDisabled();
+  await expect(page.getByPlaceholder('What needs to be done?')).toBeFocused();
   expect(await page.evaluate(() => localStorage.getItem('taskflow-tasks'))).toBe(saved);
   await page.reload();
   await nav(page, 'All Tasks').click();
@@ -315,6 +316,7 @@ test('stale deletion cannot remove newer changes in another tab', async ({ page,
   expect(await page.evaluate(() => localStorage.getItem('taskflow-tasks'))).toBe(saved);
   await expect(page.getByRole('alert')).toContainText('Saved tasks changed');
   await expect(page.getByRole('heading', { name: 'Delete task?' })).toBeVisible();
+  await expect(page.getByRole('button', {name:'Cancel',exact:true})).toBeFocused();
   expect(await page.evaluate(() => localStorage.getItem('taskflow-tasks'))).toBe(saved);
 });
 
@@ -479,4 +481,69 @@ test('unmodified workspace shortcuts still work outside dialogs', async ({ page 
   await expect(search(page)).toBeFocused();
   await page.keyboard.type('near');
   await expect(search(page)).toHaveValue('near');
+});
+
+test('task editor keeps Tab inside and returns focus to its trigger', async ({ page }) => {
+  await openWorkspace(page);
+  await nav(page, 'All Tasks').click();
+  const trigger = page.locator('article.task').filter({hasText:'Near project'}).getByTitle('Edit');
+  await trigger.click();
+  const modal = page.locator('.modal');
+  const title = modal.getByPlaceholder('What needs to be done?');
+  await expect(title).toBeFocused();
+  await expect(page.getByRole('dialog', {name:'Edit task'})).toBeVisible();
+  await expect(page.locator('main')).toHaveAttribute('inert','');
+  await expect(page.locator('aside')).toHaveAttribute('inert','');
+  await title.fill('Unsaved title');
+  const close = modal.locator('.modal-head button');
+  const save = modal.getByRole('button', {name:'Save Changes'});
+  await save.focus();
+  await page.keyboard.press('Tab');
+  await expect(close).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(save).toBeFocused();
+  await expect(title).toHaveValue('Unsaved title');
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('taskflow-tasks')))).toEqual(fixtures);
+});
+
+test('delete confirmation moves keyboard focus away from background task actions', async ({ page }) => {
+  await openWorkspace(page);
+  await nav(page, 'All Tasks').click();
+  const trigger = page.locator('article.task').filter({hasText:'Near project'}).getByTitle('Delete');
+  await trigger.click();
+  const modal = page.locator('.modal.confirm');
+  const cancel = modal.getByRole('button', {name:'Cancel'});
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(modal.getByRole('button', {name:'Delete Task'})).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(modal.locator('.modal-head button')).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(modal.getByRole('button', {name:'Delete Task'})).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('taskflow-tasks')))).toEqual(fixtures);
+});
+
+test('task detail focus remains inside through editing and completion that removes a Ready row', async ({ page }) => {
+  await openWorkspace(page, [task(1,'One ready task','')]);
+  await nav(page, 'Ready Tasks').click();
+  const trigger = page.locator('article.task').getByTitle('View');
+  await trigger.click();
+  const detail = page.locator('.modal.detail');
+  const close = detail.locator('.modal-head button');
+  await expect(close).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(detail.getByRole('button', {name:'Complete Task'})).toBeFocused();
+  await detail.getByRole('button', {name:'Edit Task'}).click();
+  await expect(page.getByPlaceholder('What needs to be done?')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await detail.getByRole('button', {name:'Complete Task'}).click();
+  await expect(page.locator('.modal')).toHaveCount(0);
+  await expect(page.getByRole('button', {name:'New Task',exact:true})).toBeFocused();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('taskflow-tasks'))[0].done)).toBe(true);
 });
