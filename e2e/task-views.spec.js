@@ -438,3 +438,45 @@ test('returning focus rechecks the date after a suspended clock jump', async ({ 
   await expect(listTitles(page)).toHaveText(['Late project', 'Today study']);
   expect(await page.evaluate(() => localStorage.getItem('taskflow-tasks'))).toBe(before);
 });
+
+test('workspace shortcuts cannot discard unsaved task edits or focus the background', async ({ page }) => {
+  await openWorkspace(page);
+  await nav(page, 'All Tasks').click();
+  await page.locator('article.task').filter({ hasText: 'Near project' }).getByTitle('Edit').click();
+  const title = page.getByPlaceholder('What needs to be done?');
+  await title.fill('Unsaved revised project');
+  const save = page.getByRole('button', { name: 'Save Changes' });
+  await save.focus();
+  await page.keyboard.press('/');
+  await expect(save).toBeFocused();
+  await page.keyboard.press('n');
+  await expect(page.getByRole('heading', { name: 'Edit task' })).toBeVisible();
+  await expect(title).toHaveValue('Unsaved revised project');
+  await save.click();
+  await expect(page.getByRole('heading', { name: 'Unsaved revised project' })).toBeVisible();
+});
+
+test('delete confirmation cannot open another task editor using a shortcut', async ({ page }) => {
+  await openWorkspace(page);
+  await nav(page, 'All Tasks').click();
+  await page.locator('article.task').filter({ hasText: 'Near project' }).getByTitle('Delete').click();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).focus();
+  await page.keyboard.press('n');
+  await expect(page.locator('.modal')).toHaveCount(1);
+  await expect(page.getByRole('heading', { name: 'Delete task?' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.modal')).toHaveCount(0);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('taskflow-tasks')))).toEqual(fixtures);
+});
+
+test('unmodified workspace shortcuts still work outside dialogs', async ({ page }) => {
+  await openWorkspace(page);
+  await nav(page, 'All Tasks').click();
+  await page.keyboard.press('n');
+  await expect(page.getByRole('heading', { name: 'Create new task' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('/');
+  await expect(search(page)).toBeFocused();
+  await page.keyboard.type('near');
+  await expect(search(page)).toHaveValue('near');
+});
