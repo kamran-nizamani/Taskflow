@@ -65,3 +65,29 @@ test('successful same-tab writes advance the snapshot and read failures never wr
   assert.deepEqual(second.tasks, []);
   assert.equal(second.error, '');
 });
+
+test('ambiguous legacy checklist identities are locked instead of allowing a multi-item edit', async t => {
+  const subtask = id => ({ id, title: 'Checklist item', done: false });
+  for (const subtasks of [
+    [subtask(1), subtask(1)],
+    [subtask(1), subtask('1')],
+    [subtask('')],
+    [subtask(Number.MAX_SAFE_INTEGER + 1)],
+    [subtask(1.5)],
+  ]) {
+    await t.test(JSON.stringify(subtasks.map(sub => sub.id)), () => {
+      const raw = JSON.stringify([{ ...task, subtasks }]);
+      const loaded = loadTasks(() => raw, [task]);
+      assert.equal(loaded.locked, true, raw);
+      assert.deepEqual(loaded.tasks, []);
+      assert.match(loaded.error, /left untouched/);
+      assert.equal(storeTasks(loaded, [], () => assert.fail('must not read'), () => assert.fail('must not write')), loaded);
+    });
+  }
+  const valid = [
+    { ...task, subtasks: [subtask(0), subtask('x'), { ...subtask(2), done: true }] },
+    { ...task, id: 2, subtasks: [subtask(0), subtask('1')] },
+  ];
+  const raw = JSON.stringify(valid);
+  assert.deepEqual(loadTasks(() => raw, []), { tasks: valid, raw, locked: false, error: '' });
+});
