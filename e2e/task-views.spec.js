@@ -578,3 +578,26 @@ test('independent valid checklist identities toggle only the selected item', asy
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('taskflow-tasks')));
   expect(saved).toEqual([{ ...valid[0], subtasks: [{ ...valid[0].subtasks[0], done: true }, valid[0].subtasks[1]] }, valid[1]]);
 });
+
+for (const [name, metadata] of [
+  ['array prerequisite', { dependsOn: [0] }],
+  ['non-coercible object prerequisite', { dependsOn: { toString: null } }],
+  ['boolean successor', { nextOccurrenceId: false }],
+]) {
+  test(`legacy ${name} is locked rather than being used as a task link`, async ({ page }) => {
+    const broken = [task(0,'Unfinished prerequisite','2026-10-15'),
+      { ...task(1,'Legacy repeating task','2026-10-15'), recurring: 'Daily', ...metadata }];
+    const raw = JSON.stringify(broken);
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await openWorkspace(page, broken);
+    await expect(page.getByRole('alert')).toContainText('Saved tasks could not be read', { timeout: 2000 });
+    await nav(page, 'All Tasks').click();
+    await expect(listTitles(page)).toHaveCount(0);
+    await page.getByRole('button', {name:'New Task'}).click();
+    await page.getByPlaceholder('What needs to be done?').fill('Do not overwrite');
+    await expect(page.getByRole('button', {name:'Create Task'})).toBeDisabled();
+    expect(await page.evaluate(() => localStorage.getItem('taskflow-tasks'))).toBe(raw);
+    expect(errors).toEqual([]);
+  });
+}
