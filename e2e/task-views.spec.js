@@ -547,3 +547,34 @@ test('task detail focus remains inside through editing and completion that remov
   await expect(page.getByRole('button', {name:'New Task',exact:true})).toBeFocused();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('taskflow-tasks'))[0].done)).toBe(true);
 });
+
+test('ambiguous legacy checklist IDs cannot silently change multiple saved items', async ({ page }) => {
+  const broken = [{ ...task(1, 'Ambiguous legacy checklist', '2026-10-15'), subtasks: [
+    { id: 7, title: 'Alpha', done: false }, { id: 7, title: 'Beta', done: false },
+  ] }];
+  const raw = JSON.stringify(broken);
+  await openWorkspace(page, broken);
+  await nav(page, 'All Tasks').click();
+  // A legacy duplicate would render two clickable controls and using one
+  // toggles both saved items. The invalid workspace must be locked instead.
+  await expect(page.getByRole('alert')).toContainText('Saved tasks could not be read', { timeout: 2000 });
+  await expect(listTitles(page)).toHaveCount(0);
+  await page.getByRole('button', { name: 'New Task' }).click();
+  await page.getByPlaceholder('What needs to be done?').fill('Must not overwrite');
+  await expect(page.getByRole('button', { name: 'Create Task' })).toBeDisabled();
+  expect(await page.evaluate(() => localStorage.getItem('taskflow-tasks'))).toBe(raw);
+});
+
+test('independent valid checklist identities toggle only the selected item', async ({ page }) => {
+  const valid = [{ ...task(1, 'Valid checklist', '2026-10-15'), subtasks: [
+    { id: 0, title: 'Alpha', done: false }, { id: '7', title: 'Beta', done: false },
+  ] }, { ...task(2, 'Other task', '2026-10-15'), subtasks: [
+    { id: 0, title: 'Gamma', done: false },
+  ] }];
+  await openWorkspace(page, valid);
+  await nav(page, 'All Tasks').click();
+  await page.locator('article.task').filter({ has: page.getByRole('heading', { name: 'Valid checklist' }) }).getByTitle('View').click();
+  await page.getByRole('button', { name: /Alpha/ }).click();
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('taskflow-tasks')));
+  expect(saved).toEqual([{ ...valid[0], subtasks: [{ ...valid[0].subtasks[0], done: true }, valid[0].subtasks[1]] }, valid[1]]);
+});
