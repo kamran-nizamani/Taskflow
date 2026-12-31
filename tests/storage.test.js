@@ -91,3 +91,28 @@ test('ambiguous legacy checklist identities are locked instead of allowing a mul
   const raw = JSON.stringify(valid);
   assert.deepEqual(loadTasks(() => raw, []), { tasks: valid, raw, locked: false, error: '' });
 });
+
+test('malformed prerequisite and successor IDs lock legacy storage without rewriting it', async t => {
+  const cases = [
+    ...[[0], [], { toString: null }, true, 1.5, Number.MAX_SAFE_INTEGER + 1].map(dependsOn => ({ dependsOn })),
+    ...[false, '', [2], {}, 1.5, Number.MAX_SAFE_INTEGER + 1].map(nextOccurrenceId => ({ nextOccurrenceId })),
+  ];
+  for (const metadata of cases) {
+    await t.test(JSON.stringify(metadata), () => {
+      const raw = JSON.stringify([{ ...task, ...metadata }]);
+      const loaded = loadTasks(() => raw, [task]);
+      assert.equal(loaded.locked, true, raw);
+      assert.deepEqual(loaded.tasks, []);
+      assert.match(loaded.error, /left untouched/);
+      assert.equal(storeTasks(loaded, [], () => assert.fail('must not read'), () => assert.fail('must not write')), loaded);
+    });
+  }
+  const valid = [
+    { ...task, dependsOn: 0, nextOccurrenceId: 'gone' },
+    { ...task, id: 2, dependsOn: '1', nextOccurrenceId: 0 },
+    { ...task, id: 3, dependsOn: '', nextOccurrenceId: null },
+    { ...task, id: 4, dependsOn: null },
+  ];
+  const raw = JSON.stringify(valid);
+  assert.deepEqual(loadTasks(() => raw, []), { tasks: valid, raw, locked: false, error: '' });
+});
