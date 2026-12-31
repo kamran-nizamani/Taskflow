@@ -23,6 +23,10 @@ function validTask(task) {
     typeof task.category === 'string' &&
     typeof task.done === 'boolean' &&
     ['notes', 'due', 'recurring'].every(key => task[key] == null || typeof task[key] === 'string') &&
+    // Keep malformed references out of dependency/recurrence operations.
+    // Nullish values (and the prerequisite's empty-string sentinel) mean no link.
+    (task.dependsOn == null || task.dependsOn === '' || validId(task.dependsOn)) &&
+    (task.nextOccurrenceId == null || validId(task.nextOccurrenceId)) &&
     (task.tags == null || (Array.isArray(task.tags) && task.tags.every(tag => typeof tag === 'string'))) &&
     (task.subtasks == null || validSubtasks(task.subtasks));
 }
