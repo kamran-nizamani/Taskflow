@@ -2,19 +2,29 @@ const READ_ERROR = 'Saved tasks could not be read. Existing browser data was lef
 const CONFLICT_ERROR = 'Saved tasks changed in another tab or window. No changes were written. Copy any unsaved edits, then reload to see the latest tasks.';
 const WRITE_ERROR = 'Could not save tasks. Previous saved tasks are unchanged; free browser storage or restore access and retry.';
 
+const validId = id => (typeof id === 'number' && Number.isSafeInteger(id)) ||
+  (typeof id === 'string' && id.length > 0);
+
+function validSubtasks(subtasks) {
+  // A checklist is scoped to one task, but React keys use the string form
+  // and checklist actions address stored IDs. Never expose ambiguous
+  // legacy identities as independently editable checklist items.
+  return Array.isArray(subtasks) &&
+    subtasks.every(sub => sub && typeof sub.title === 'string' &&
+      validId(sub.id) && typeof sub.done === 'boolean') &&
+    new Set(subtasks.map(sub => String(sub.id))).size === subtasks.length;
+}
+
 function validTask(task) {
   return task && typeof task === 'object' &&
-    ((typeof task.id === 'number' && Number.isSafeInteger(task.id)) ||
-      (typeof task.id === 'string' && task.id.length > 0)) &&
+    validId(task.id) &&
     typeof task.title === 'string' &&
     typeof task.priority === 'string' &&
     typeof task.category === 'string' &&
     typeof task.done === 'boolean' &&
     ['notes', 'due', 'recurring'].every(key => task[key] == null || typeof task[key] === 'string') &&
     (task.tags == null || (Array.isArray(task.tags) && task.tags.every(tag => typeof tag === 'string'))) &&
-    (task.subtasks == null || (Array.isArray(task.subtasks) && task.subtasks.every(sub =>
-      sub && typeof sub.title === 'string' && (typeof sub.id === 'number' || typeof sub.id === 'string') &&
-      typeof sub.done === 'boolean')));
+    (task.subtasks == null || validSubtasks(task.subtasks));
 }
 
 // Only a missing key starts the sample workspace. Never replace unreadable data.
