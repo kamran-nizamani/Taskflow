@@ -30,3 +30,18 @@ test('rejects duplicate identities and malformed task or recurrence metadata', (
     assert.throws(() => serializeBackup(tasks), /Invalid task data/);
   }
 });
+
+test('rejects duplicate backup envelope and nested task members before replacement', async t => {
+  const source = JSON.stringify(task);
+  const inputs = [
+    '{"format":"other","format":"taskflow","version":1,"tasks":[]}',
+    '{"format":"taskflow","version":2,"version":1,"tasks":[]}',
+    '{"format":"taskflow","version":1,"tasks":['+source+'],"tasks":[]}',
+    '{"format":"taskflow","version":1,"tasks":['+source+'],"\\u0074asks":[]}',
+    '{"format":"taskflow","version":1,"tasks":[{"\\u0064one":false,'+source.slice(1)+']}',
+    '{"format":"taskflow","version":1,"tasks":['+source.replace('"done":true}]', '"done":false,"done":true}]')+']}',
+  ];
+  for (const text of inputs) {
+    await t.test(text, () => assert.throws(() => parseBackup(enc(text)), /duplicate JSON member/i, text));
+  }
+});
