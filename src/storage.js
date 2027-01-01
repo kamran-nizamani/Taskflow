@@ -1,3 +1,5 @@
+import { parseUniqueJson } from './uniqueJson.js';
+
 const READ_ERROR = 'Saved tasks could not be read. Existing browser data was left untouched. Reload after restoring access.';
 const CONFLICT_ERROR = 'Saved tasks changed in another tab or window. No changes were written. Copy any unsaved edits, then reload to see the latest tasks.';
 const WRITE_ERROR = 'Could not save tasks. Previous saved tasks are unchanged; free browser storage or restore access and retry.';
@@ -36,7 +38,7 @@ export function loadTasks(read, seed) {
   try {
     const raw = read();
     if (raw === null) return { tasks: seed, raw, locked: false, error: '' };
-    const tasks = JSON.parse(raw);
+    const tasks = parseUniqueJson(raw);
     if (!Array.isArray(tasks) || !tasks.every(validTask) ||
       new Set(tasks.map(task => String(task.id))).size !== tasks.length) throw new Error('Invalid tasks');
     return { tasks, raw, locked: false, error: '' };
