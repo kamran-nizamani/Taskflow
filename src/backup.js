@@ -1,4 +1,5 @@
 import { loadTasks } from './storage.js';
+import { DuplicateJsonMemberError, parseUniqueJson } from './uniqueJson.js';
 
 export const MAX_BACKUP_BYTES = 4 * 1024 * 1024;
 const FORMAT = 'taskflow';
@@ -34,8 +35,9 @@ export function parseBackup(bytes) {
   if (bytes.byteLength > MAX_BACKUP_BYTES) throw new Error('Backup exceeds the 4 MiB limit.');
   let backup;
   try {
-    backup = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-  } catch {
+    backup = parseUniqueJson(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  } catch (error) {
+    if (error instanceof DuplicateJsonMemberError) throw new Error('Backup contains a duplicate JSON member.');
     throw new Error('Backup is not valid UTF-8 JSON.');
   }
   if (backup?.format !== FORMAT || backup.version !== VERSION || !Array.isArray(backup.tasks)) {
