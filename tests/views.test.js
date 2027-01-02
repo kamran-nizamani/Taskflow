@@ -51,3 +51,24 @@ test('ready view includes only active tasks without an unfinished prerequisite',
   assert.deepEqual(ids(workspace.map(t => t.id === 2 ? {...t, done:false} : t)), [2, 4, 0]);
   assert.equal(workspace[0].done, false);
 });
+
+test('search finds tags (including the displayed hash) and checklist titles', () => {
+  const workspace = [
+    {...task(1, '2026-10-15'), tags: ['Urgent Review'], subtasks: [{id:1,title:'Draft outline',done:false}]},
+    {...task(2, '2026-10-16', true), tags: ['Urgent Review'], subtasks: [{id:1,title:'Check figures',done:true}]},
+    {...task(3, '2026-10-14'), tags: ['Urgent Review'], dependsOn: 1},
+    {...task(4, ''), subtasks: [{id:1,title:'Check figures',done:true}]},
+    {...task(5, ''), tags: null, subtasks: null},
+  ];
+  const before = JSON.stringify(workspace);
+  const ids = (query, page = 'all', filter = 'All') =>
+    visibleTasks(workspace, {query,page,filter,sort:'due',today:'2026-10-15'}).map(t => t.id);
+  assert.deepEqual(ids('  URGENT review '), [3,1,2]);
+  assert.deepEqual(ids('#urgent review', 'calendar'), [3,1,2]);
+  assert.deepEqual(ids('urgent review', 'ready'), [1]);
+  assert.deepEqual(ids('check figures'), [2,4]);
+  assert.deepEqual(ids('check figures', 'all', 'Completed'), [2]);
+  assert.deepEqual(ids('draft outline','dashboard'), [1]);
+  assert.deepEqual(ids('no-match'), []);
+  assert.equal(JSON.stringify(workspace), before);
+});
