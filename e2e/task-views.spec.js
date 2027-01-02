@@ -601,3 +601,44 @@ for (const [name, metadata] of [
     expect(errors).toEqual([]);
   });
 }
+
+test('search finds displayed tags and checklist items without bypassing view filters', async ({page}) => {
+  const rows = [
+    {...task(1,'Prepare release','2026-10-15'), tags:['Urgent Review'], subtasks:[{id:1,title:'Draft outline',done:false}]},
+    {...task(2,'Publish notes','2026-10-16',true), tags:['Urgent Review'], subtasks:[{id:1,title:'Check figures',done:true}]},
+    {...task(3,'Review release','2026-10-14'), tags:['Urgent Review'], dependsOn:1},
+    {...task(4,'Untitled research',''), subtasks:[{id:1,title:'Check figures',done:true}]},
+  ];
+  await openWorkspace(page, rows);
+  const saved = await page.evaluate(() => localStorage.getItem('taskflow-tasks'));
+  await search(page).fill('#URGENT review');
+  await expect(page.locator('.dashboard-grid h3')).toHaveText(['Prepare release']);
+  await nav(page,'All Tasks').click();
+  await expect(listTitles(page)).toHaveText(['Review release','Prepare release','Publish notes']);
+  await filter(page,'Completed').click();
+  await expect(listTitles(page)).toHaveText(['Publish notes']);
+  await nav(page,'Ready Tasks').click();
+  await expect(listTitles(page)).toHaveText(['Prepare release']);
+  await search(page).fill('  check FIGURES ');
+  await expect(listTitles(page)).toHaveText(['Untitled research']);
+  await nav(page,'Calendar').click();
+  await expect(page.locator('.calendar-task')).toHaveText(['✓Publish notes']);
+  await expect(page.locator('.calendar-title span')).toHaveText('1 task this month');
+  await search(page).fill('draft outline');
+  await expect(page.locator('.calendar-task')).toHaveText(['•Prepare release']);
+  expect(await page.evaluate(() => localStorage.getItem('taskflow-tasks'))).toBe(saved);
+});
+
+test('checklist text search finds completed checklist items even on an active task', async ({page}) => {
+  await openWorkspace(page, [
+    {...task(1,'Research report','2026-10-15'), subtasks:[{id:1,title:'Check citations',done:true}]},
+    task(2,'Prepare notes','2026-10-15'),
+  ]);
+  await nav(page,'All Tasks').click();
+  await search(page).fill('check citations');
+  await expect(listTitles(page)).toHaveText(['Research report']);
+  await filter(page,'Completed').click();
+  await expect(listTitles(page)).toHaveCount(0);
+  await filter(page,'Active').click();
+  await expect(listTitles(page)).toHaveText(['Research report']);
+});
