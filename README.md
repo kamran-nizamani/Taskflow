@@ -9,7 +9,7 @@ Use Node 22 or 24. Run `npm ci` and `npm run dev`. Run `npm run build` and `npm 
 ## Manual checks
 
 1. Complete a daily task due December 31 in Asia/Karachi. Check that January 1 appears on the calendar.
-2. Switch between Upcoming, Overdue and All Tasks without changing search and check that the list refreshes. Search and status filters also apply to dashboard and calendar cards. Upcoming and Overdue already restrict tasks to active items; their status choices are hidden. Undated tasks sort after dated tasks.
+2. Switch between Upcoming, Overdue and All Tasks without changing search and check that the list refreshes. Search and status filters also apply to dashboard and calendar cards. Search matches the title, notes, category, tags (with or without the displayed #), and checklist item titles regardless of checklist completion. Search does not change saved tasks or bypass a view’s status or dependency rules. Upcoming and Overdue already restrict tasks to active items; their status choices are hidden. Undated tasks sort after dated tasks.
 3. Try completing a dependent task before and after completing its prerequisite. Only the second attempt should succeed. Editing a prerequisite cannot create or join a circular dependency; remove a dependency to repair an older cycle.
 4. Cancel deletion and refresh the page. The task should remain.
 5. Type comma-separated tags and checklist items, including spaces. Reorder or remove items: unchanged titles keep their status and ID; new or renamed items start unchecked (duplicate titles match in their original order).
