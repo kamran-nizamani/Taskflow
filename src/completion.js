@@ -1,5 +1,5 @@
 import { nextOccurrence } from './dates.js';
-import { hasPrerequisite } from './dependencies.js';
+import { hasBlockingPrerequisite, unfinishedTaskIds } from './dependencies.js';
 
 // Storage treats numeric and string forms of the same ID as one identity.
 // Also reserve deleted task references to avoid accidentally reattaching
@@ -23,9 +23,8 @@ export function allocateTaskId(tasks, makeId = () => Date.now()) {
 export function toggleCompletion(tasks, id, makeId = () => Date.now()) {
   const task = tasks.find(t => t.id === id);
   if (!task) return { tasks, status: 'missing' };
-  if (!task.done && hasPrerequisite(task.dependsOn)) {
-    const dependency = tasks.find(t => String(t.id) === String(task.dependsOn));
-    if (dependency && !dependency.done) return { tasks, status: 'blocked' };
+  if (!task.done && hasBlockingPrerequisite(task, unfinishedTaskIds(tasks))) {
+    return { tasks, status: 'blocked' };
   }
   const update = patch => tasks.map(t => t.id === id ? { ...t, ...patch } : t);
   if (task.done) return { tasks: update({ done: false }), status: 'reopened' };

@@ -39,3 +39,11 @@ export function monthlyAnchorAfterEdit(task, form) {
     ? task.monthlyAnchorDay
     : undefined;
 }
+
+// Schedule close to local midnight without assuming every day has 24 hours.
+// Recheck periodically as wall-clock time or the system timezone may change.
+export function localDayCheckDelay(now = new Date()) {
+  const next = new Date(now);
+  next.setHours(24, 0, 0, 0);
+  return Math.max(1, Math.min(60_000, next.getTime() - now.getTime()));
+}

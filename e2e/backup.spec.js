@@ -209,3 +209,31 @@ test('backup keyboard focus survives disabled controls during a read and storage
   await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
   expect(await stored(page)).toEqual(newer);
 });
+
+test('duplicate backup task lists cannot hide a nonempty import behind an empty preview', async ({ page }) => {
+  const dialog = await open(page);
+  const raw = '{"format":"taskflow","version":1,"tasks":' + JSON.stringify(replacement) + ',"\\u0074asks":[]}';
+  await dialog.getByLabel('Choose backup file').setInputFiles({ name: 'ambiguous.json',
+    mimeType: 'application/json', buffer: Buffer.from(raw) });
+  await expect(dialog.getByRole('alert')).toContainText('duplicate JSON member', { timeout: 2000 });
+  await expect(dialog.getByRole('button', { name: 'Replace tasks' })).toBeDisabled();
+  expect(await stored(page)).toEqual(original);
+  // A subsequent valid import can still be previewed and explicitly restored.
+  await dialog.getByLabel('Choose backup file').setInputFiles(file(replacement));
+  await expect(dialog.getByText('Replace 1 current task(s) with 1 backup task(s).')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Replace tasks' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(await stored(page)).toEqual(replacement);
+});
+
+test('duplicate members in legacy browser storage cannot be overwritten by a normal edit', async ({ page }) => {
+  await page.goto('/');
+  const raw = '[{"title":"Lost title",' + JSON.stringify(original[0]).slice(1) + ']';
+  await page.evaluate(({ key, raw }) => localStorage.setItem(key, raw), { key, raw });
+  await page.reload();
+  await expect(page.getByRole('alert')).toContainText('Saved tasks could not be read', { timeout: 2000 });
+  await page.getByRole('button', { name: 'New Task' }).click();
+  await page.getByPlaceholder('What needs to be done?').fill('Do not overwrite');
+  await expect(page.getByRole('button', { name: 'Create Task' })).toBeDisabled();
+  expect(await page.evaluate(key => localStorage.getItem(key), key)).toBe(raw);
+});

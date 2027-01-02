@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { localDateKey, nextOccurrence, monthlyAnchorAfterEdit } from '../src/dates.js';
+import { localDateKey, nextOccurrence, monthlyAnchorAfterEdit, localDayCheckDelay } from '../src/dates.js';
 
 test('monthly recurrence clamps to February and returns to the intended day', () => {
   for (const [year, febEnd] of [[2026, 28], [2028, 29]]) {
@@ -43,4 +43,12 @@ test('nonrecurring or missing/invalid due dates do not produce invalid calendar 
   assert.deepEqual(nextOccurrence({ due: '2026-01-01', recurring: 'None' }), {
     due: '2026-01-01', monthlyAnchorDay: undefined,
   });
+});
+
+
+test('day check schedules the remaining local time to midnight or a bounded refresh', () => {
+  assert.equal(localDayCheckDelay(new Date(2026, 11, 31, 23, 59, 50)), 10000);
+  assert.equal(localDayCheckDelay(new Date(2026, 1, 28, 23, 59, 59, 999)), 1);
+  assert.equal(localDayCheckDelay(new Date(2026, 6, 1, 12, 0, 0)), 60000);
+  assert.equal(localDayCheckDelay(new Date(2026, 6, 1, 0, 0, 0)), 60000);
 });

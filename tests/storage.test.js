@@ -65,3 +65,80 @@ test('successful same-tab writes advance the snapshot and read failures never wr
   assert.deepEqual(second.tasks, []);
   assert.equal(second.error, '');
 });
+
+test('ambiguous legacy checklist identities are locked instead of allowing a multi-item edit', async t => {
+  const subtask = id => ({ id, title: 'Checklist item', done: false });
+  for (const subtasks of [
+    [subtask(1), subtask(1)],
+    [subtask(1), subtask('1')],
+    [subtask('')],
+    [subtask(Number.MAX_SAFE_INTEGER + 1)],
+    [subtask(1.5)],
+  ]) {
+    await t.test(JSON.stringify(subtasks.map(sub => sub.id)), () => {
+      const raw = JSON.stringify([{ ...task, subtasks }]);
+      const loaded = loadTasks(() => raw, [task]);
+      assert.equal(loaded.locked, true, raw);
+      assert.deepEqual(loaded.tasks, []);
+      assert.match(loaded.error, /left untouched/);
+      assert.equal(storeTasks(loaded, [], () => assert.fail('must not read'), () => assert.fail('must not write')), loaded);
+    });
+  }
+  const valid = [
+    { ...task, subtasks: [subtask(0), subtask('x'), { ...subtask(2), done: true }] },
+    { ...task, id: 2, subtasks: [subtask(0), subtask('1')] },
+  ];
+  const raw = JSON.stringify(valid);
+  assert.deepEqual(loadTasks(() => raw, []), { tasks: valid, raw, locked: false, error: '' });
+});
+
+test('malformed prerequisite and successor IDs lock legacy storage without rewriting it', async t => {
+  const cases = [
+    ...[[0], [], { toString: null }, true, 1.5, Number.MAX_SAFE_INTEGER + 1].map(dependsOn => ({ dependsOn })),
+    ...[false, '', [2], {}, 1.5, Number.MAX_SAFE_INTEGER + 1].map(nextOccurrenceId => ({ nextOccurrenceId })),
+  ];
+  for (const metadata of cases) {
+    await t.test(JSON.stringify(metadata), () => {
+      const raw = JSON.stringify([{ ...task, ...metadata }]);
+      const loaded = loadTasks(() => raw, [task]);
+      assert.equal(loaded.locked, true, raw);
+      assert.deepEqual(loaded.tasks, []);
+      assert.match(loaded.error, /left untouched/);
+      assert.equal(storeTasks(loaded, [], () => assert.fail('must not read'), () => assert.fail('must not write')), loaded);
+    });
+  }
+  const valid = [
+    { ...task, dependsOn: 0, nextOccurrenceId: 'gone' },
+    { ...task, id: 2, dependsOn: '1', nextOccurrenceId: 0 },
+    { ...task, id: 3, dependsOn: '', nextOccurrenceId: null },
+    { ...task, id: 4, dependsOn: null },
+  ];
+  const raw = JSON.stringify(valid);
+  assert.deepEqual(loadTasks(() => raw, []), { tasks: valid, raw, locked: false, error: '' });
+});
+
+test('duplicate JSON members in legacy storage lock before any task state can be lost', async t => {
+  const source = JSON.stringify(task);
+  for (const extra of [
+    '"title":"Overwritten",',
+    '"\\u0074itle":"Overwritten",',
+    '"done":true,',
+    '"id":2,',
+  ]) {
+    const raw = '[{' + extra + source.slice(1) + ']';
+    await t.test(raw, () => {
+      const loaded = loadTasks(() => raw, []);
+      assert.equal(loaded.locked, true, raw);
+      assert.deepEqual(loaded.tasks, []);
+      assert.equal(storeTasks(loaded, [task], () => assert.fail('must not read'), () => assert.fail('must not write')), loaded);
+    });
+  }
+});
+
+test('ordinary JSON objects may reuse member names in different scopes and have punctuation in strings', () => {
+  const tasks = [{ ...task, notes: 'Quote " and braces { } : [,] سندھ',
+    subtasks: [{ id: 1, title: 'One', done: false }, { id: 2, title: 'Two', done: true }] },
+    { ...task, id: 2 }];
+  const raw = JSON.stringify(tasks);
+  assert.deepEqual(loadTasks(() => raw, []), { tasks, raw, locked: false, error: '' });
+});
